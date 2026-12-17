@@ -332,6 +332,19 @@ def merge_corrections(
                 pv[col] = 1.0
         _version_point_values[ver] = pv
 
+    # Find KEY rows per version so each student is re-scored against the
+    # key for the version they took (multi-version CSVs have one KEY row
+    # per version; key_row above is only the first one).
+    _key_mask = df.apply(
+        lambda row: any(str(cell).strip().upper() == 'KEY' for cell in row), axis=1
+    )
+    _version_key_rows: Dict[str, pd.Series] = {}
+    if _version_col:
+        for kidx in df[_key_mask].index:
+            kver = str(df.at[kidx, _version_col]).strip()
+            if kver and kver.upper() != 'KEY' and kver not in _version_key_rows:
+                _version_key_rows[kver] = df.loc[kidx]
+
     # For single-version CSVs, also try using the VALUE row right after key_row_idx
     if not _version_point_values and key_row_idx + 1 < len(df):
         maybe_val = df.iloc[key_row_idx + 1]
@@ -478,7 +491,8 @@ def merge_corrections(
             if _version_col:
                 student_ver = str(df.at[idx, _version_col]).strip().rstrip("*")
             pv = _version_point_values.get(student_ver) or _version_point_values.get('') or None
-            _recalculate_student_scores(df, idx, item_cols, key_row, point_values=pv)
+            student_key_row = _version_key_rows.get(student_ver, key_row)
+            _recalculate_student_scores(df, idx, item_cols, student_key_row, point_values=pv)
 
     return df, corrections_applied
 
