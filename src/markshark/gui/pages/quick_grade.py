@@ -1093,6 +1093,9 @@ class QuickGradePage(QWidget):
         """Run the score step after alignment."""
         self.status_label.setText("Step 2/2: Scoring sheets...")
         self.log.append_header("STEP 2: SCORING")
+        # Collect the score step's output too, so a roster that failed to
+        # load can be shown in a pop-up when scoring finishes.
+        self._report_output = ""
 
         args = [
             "score",
@@ -1237,7 +1240,8 @@ class QuickGradePage(QWidget):
     def _on_output(self, text: str):
         """Handle CLI output."""
         self.log.append(text)
-        # Kept for the report step's warning check (reset in _run_report).
+        # Kept for the roster warning check after the score and report
+        # steps (reset at the start of _run_score and _run_report).
         self._report_output = getattr(self, "_report_output", "") + text
 
     def _save_log(self):
@@ -1281,6 +1285,10 @@ class QuickGradePage(QWidget):
                     "aligned_pdf": str(self.aligned_pdf),
                 })
                 project_label = self.project_selector.project_name() or "Quick Grade"
+                # Before the "complete" dialog, so the teacher knows the IDs
+                # were not checked before going on to Review.
+                from ..utils import show_report_warnings
+                show_report_warnings(self, getattr(self, "_report_output", ""))
                 self._show_scoring_complete_dialog(project_label)
 
             elif step_name == "report":

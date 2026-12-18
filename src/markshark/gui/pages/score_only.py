@@ -456,6 +456,9 @@ class ScoreOnlyPage(QWidget):
         self.status_label.setText("Scoring sheets...")
 
         self.log.append_header("SCORING")
+        # Collects this run's output so a roster that failed to load can be
+        # shown in a pop-up when scoring finishes.
+        self._score_output = ""
 
         args = [
             "score",
@@ -502,6 +505,7 @@ class ScoreOnlyPage(QWidget):
     # -----------------------------------------------------------------
     def _on_output(self, text: str):
         self.log.append(text)
+        self._score_output = getattr(self, "_score_output", "") + text
 
     def _save_log(self):
         """Save the current log to the project's logs/ directory."""
@@ -532,6 +536,10 @@ class ScoreOnlyPage(QWidget):
                 "results_csv": str(self.results_csv),
                 "scored_pdf": str(self.scored_pdf),
             })
+            # Before the "complete" message, so the teacher knows the IDs
+            # were not checked before going on to Review.
+            from ..utils import show_report_warnings
+            show_report_warnings(self, getattr(self, "_score_output", ""))
             QMessageBox.information(self, "Complete", "Scoring complete!")
         else:
             self.status_label.setText(f"Error in {step_name}")

@@ -2415,8 +2415,18 @@ def create_version_tab(
 
         # Check roster matching (if available)
         if roster_df is not None:
-            student_id = str(student_row.get('StudentID', '')).strip()
-            if orphan_scans:
+            # _load_score_csv_robust() lowercases the ID column to 'studentid', so
+            # look for that first.  Reading only 'StudentID' here returned ""
+            # for every student, and "" then matched the orphan entry of any
+            # student whose ID was left blank, labelling the whole class
+            # "Fuzzy match".  _normalize_id matches how orphan IDs are stored.
+            id_col = 'studentid' if 'studentid' in student_row.index else 'StudentID'
+            student_id = _normalize_id(student_row.get(id_col, ''))
+            if student_id in ('', 'nan'):
+                # A blank ID can't be compared with other blank IDs (they
+                # would all look like the same student), so name it directly.
+                issues.append("blank ID")
+            elif orphan_scans:
                 # Check if this student is an orphan
                 for orphan in orphan_scans:
                     if str(orphan.get('ScannedID', '')).strip() == student_id:

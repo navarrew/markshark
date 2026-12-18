@@ -70,7 +70,13 @@ def load_roster(roster_path: str) -> Dict[str, Dict[str, str]]:
     """
     roster = {}
 
-    with open(roster_path, 'r', encoding='utf-8') as f:
+    # 'utf-8-sig' (not plain 'utf-8') strips the invisible byte-order mark
+    # that Excel puts at the start of files saved as "CSV UTF-8".  With plain
+    # 'utf-8' that mark stays glued to the first header ("\ufeffStudent_ID"),
+    # the ID column is not recognized, the roster fails to load, and scoring
+    # silently skips the ID:orphan flags that the Review panel relies on.
+    # Files without the mark read exactly as before.
+    with open(roster_path, 'r', encoding='utf-8-sig') as f:
         reader = csv.DictReader(f)
 
         # Normalize header names (case-insensitive)
@@ -1227,6 +1233,19 @@ def score_pdf(
             print(f"[info] Loaded roster with {len(roster)} students", file=sys.stderr)
         except Exception as e:
             print(f"[warn] Failed to load roster: {e}", file=sys.stderr)
+            # Scoring carries on without the roster, which means no ID is
+            # checked and the Review panel cannot flag bad IDs.  That used to
+            # show only in the log, so it went unnoticed.  The GUI pops up any
+            # line starting with ROSTER_WARNING_PREFIX (gui/utils.py
+            # show_report_warnings), so print one.  Keep it on one line.
+            from .tools.report_tools import ROSTER_WARNING_PREFIX
+            print(
+                f"{ROSTER_WARNING_PREFIX} The class roster could not be read "
+                f"({roster_csv}: {e}). Scoring went ahead WITHOUT the roster, "
+                f"so student IDs were not checked and the Review panel will "
+                f"not flag wrong or missing IDs. Fix the roster file and rescore.",
+                file=sys.stderr,
+            )
     # ==================================================================
     
     # Store header for later use when writing grouped output
