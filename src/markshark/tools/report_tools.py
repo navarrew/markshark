@@ -891,6 +891,98 @@ def match_students_to_roster(
     return students_df, orphan_scans, absent_students
 
 
+# Below this share of scanned IDs found in the roster, the roster is almost
+# certainly not lining up with the scans (wrong column order, wrong class,
+# wrong file).  10% leaves room for a section where many students bubbled
+# their ID wrong, while still catching a roster that matches nobody.
+ROSTER_ID_MATCH_WARN_FRACTION = 0.10
+
+# Only run the check when there are MORE than this many scans.  Teachers of
+# very small classes are often flexible about IDs (students write a name or a
+# made-up number), so a low match rate there is normal, not a roster mistake.
+ROSTER_CHECK_MIN_SCANS = 10
+
+# Every roster-check warning line starts with this text.  The GUI report
+# pages look for it in the CLI output to decide whether to show a pop-up,
+# so change it only together with report_only.py and quick_grade.py.
+ROSTER_WARNING_PREFIX = "WARNING (roster):"
+
+
+def check_roster_id_overlap(
+    scanned_ids: List[str],
+    roster_df: pd.DataFrame,
+    min_fraction: float = ROSTER_ID_MATCH_WARN_FRACTION,
+    min_scans: int = ROSTER_CHECK_MIN_SCANS,
+) -> Optional[str]:
+    """
+    Warn when almost none of the scanned student IDs appear in the roster.
+
+    Why: if a roster's columns are in a different order than its header
+    says (e.g. header "Student_ID,last_name,first_name" but rows are
+    "last,first,ID"), every student comes out absent and every scan comes
+    out as an orphan with a fuzzy "possible match".  Nothing errors, so the
+    teacher may not notice.  This check catches that case.
+
+    IDs are compared as text (after the same _normalize_id clean-up the
+    matcher uses), so IDs with letters or leading zeros work.
+
+    Args:
+        scanned_ids: Student IDs read from the scans (KEY rows removed).
+        roster_df: Roster as returned by load_roster().
+        min_fraction: Warn when the matched share is below this.
+        min_scans: Skip the check unless there are more scans than this
+            (one entry in scanned_ids per scan, blank IDs included).
+
+    Returns:
+        A plain-language warning (without ROSTER_WARNING_PREFIX), or None
+        when the class is small, the match rate looks normal, or there is
+        nothing to judge.
+
+    Example:
+        11+ scans with IDs "1001", "1002", ..., roster StudentID holding
+        surnames and roster FirstName holding "1001", "1002", ... -> warning
+        that also says the first-name column holds the scanned IDs.
+    """
+    # Small class: count every scan, blank IDs included, since the teacher's
+    # rule is about class size, not about how many IDs were bubbled.
+    if len(scanned_ids) <= min_scans:
+        return None
+
+    # Blank IDs (no bubbles filled) and pandas' "nan" say nothing about
+    # whether the roster lines up, so leave them out of the count.
+    ids = [_normalize_id(s) for s in scanned_ids]
+    ids = [s for s in ids if s and s.lower() != 'nan']
+    if not ids or roster_df is None or roster_df.empty:
+        return None
+
+    roster_ids = {_normalize_id(v) for v in roster_df['StudentID']}
+    n_matched = sum(1 for s in ids if s in roster_ids)
+    if n_matched / len(ids) >= min_fraction:
+        return None
+
+    msg = (
+        f"Roster IDs don't match the scanned IDs: only {n_matched} of "
+        f"{len(ids)} scanned student IDs were found in the roster's student ID "
+        f"column. Are the roster's columns in the right order?"
+    )
+
+    # Hint: if one of the name columns holds the scanned IDs, the header
+    # and the data are out of step.  Say which column so the fix is obvious.
+    for col, label in (('LastName', 'last name'), ('FirstName', 'first name')):
+        if col not in roster_df.columns:
+            continue
+        col_values = {_normalize_id(v) for v in roster_df[col]}
+        n_in_col = sum(1 for s in ids if s in col_values)
+        if n_in_col > n_matched:
+            msg += (
+                f" The column read as {label} holds {n_in_col} of the scanned "
+                f"IDs, so the header and the data look out of order."
+            )
+            break
+
+    return msg
+
+
 # ==================== EXCEL FORMATTING ====================
 
 # Color scheme
@@ -1088,6 +1180,11 @@ def generate_report(
             Scores sheet and Answer Key sheet (no per-version item analysis,
             no roster matching, no detailed statistics).  Designed for
             small-class "Simple Grade" workflows.
+
+    Returns:
+        List of warning strings for the teacher (e.g. a roster whose IDs
+        match almost none of the scans).  Empty when there is nothing to
+        report.  The simple report does no roster check and returns None.
     """
     # Auto-load scoring parameters from companion JSON if not explicitly given
     if scoring_params is None:
@@ -1224,6 +1321,9 @@ def generate_report(
     roster_df = None
     orphan_scans = []
     absent_students = []
+    # Problems the teacher should see but that don't stop the report.
+    # Returned to the caller (the CLI prints them; the GUI shows a pop-up).
+    report_warnings: List[str] = []
 
     if roster_csv:
         roster_df = load_roster(roster_csv)
@@ -1232,6 +1332,15 @@ def generate_report(
             lambda row: any(str(cell).strip().upper() in ('KEY', 'VALUE') for cell in row), axis=1
         )
         students_only = df[~key_mask].reset_index(drop=True)
+        # Check the overlap before matching, using the same ID column the
+        # matcher picks, so the warning counts exactly what it compares.
+        _sid_col = _find_col(students_only, ['StudentID', 'studentid', 'Student_ID', 'student_id', 'ID', 'id'])
+        if _sid_col:
+            _roster_warning = check_roster_id_overlap(
+                students_only[_sid_col].tolist(), roster_df
+            )
+            if _roster_warning:
+                report_warnings.append(_roster_warning)
         students_only, orphan_scans, absent_students = match_students_to_roster(
             students_only, roster_df
         )
@@ -1515,6 +1624,7 @@ def generate_report(
     force_formulas_to_text(wb)
     wb.save(out_xlsx)
     print(f"Excel report generated: {out_xlsx}")
+    return report_warnings
 
 
 def create_summary_tab(

@@ -1192,6 +1192,8 @@ class QuickGradePage(QWidget):
         self.report_btn.setEnabled(False)
 
         self.log.append_header("GENERATING REPORT")
+        # Collects this run's CLI output so warnings can be found at the end.
+        self._report_output = ""
 
         report_path = self.work_dir / "exam_report.xlsx"  # top-level
         args = [
@@ -1235,6 +1237,8 @@ class QuickGradePage(QWidget):
     def _on_output(self, text: str):
         """Handle CLI output."""
         self.log.append(text)
+        # Kept for the report step's warning check (reset in _run_report).
+        self._report_output = getattr(self, "_report_output", "") + text
 
     def _save_log(self):
         """Save the current log to the project's logs/ directory."""
@@ -1286,6 +1290,10 @@ class QuickGradePage(QWidget):
                 self._enable_output_buttons()
                 if self.report_xlsx.exists():
                     QMessageBox.information(self, "Report Ready", f"Report saved to:\n{self.report_xlsx}")
+                    # Before opening the report, so the teacher sees why
+                    # every student may show as absent.
+                    from ..utils import show_report_warnings
+                    show_report_warnings(self, getattr(self, "_report_output", ""))
                     self._open_file(self.report_xlsx)
         else:
             self.status_label.setText(f"Error in {step_name}")

@@ -327,6 +327,8 @@ class ReportOnlyPage(QWidget):
         self.status_label.setText("Generating report...")
 
         self.log.append_header("GENERATING REPORT")
+        # Collects this run's CLI output so warnings can be found at the end.
+        self._report_output = ""
 
         args = [
             "report",
@@ -373,6 +375,7 @@ class ReportOnlyPage(QWidget):
     # -----------------------------------------------------------------
     def _on_output(self, text: str):
         self.log.append(text)
+        self._report_output = getattr(self, "_report_output", "") + text
 
     def _save_log(self):
         """Save the current log to the project's logs/ directory."""
@@ -405,6 +408,9 @@ class ReportOnlyPage(QWidget):
             QMessageBox.information(
                 self, "Report Ready", f"Report saved to:\n{self.report_path}"
             )
+            # e.g. roster IDs that match none of the scans
+            from ..utils import show_report_warnings
+            show_report_warnings(self, getattr(self, "_report_output", ""))
         else:
             self.status_label.setText(f"Error in {step_name}")
             QMessageBox.warning(self, "Error", f"{step_name} failed. Check the log.")

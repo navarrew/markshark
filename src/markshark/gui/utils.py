@@ -198,3 +198,33 @@ def get_app_version() -> str:
         return __version__
     except ImportError:
         return "development"
+
+
+def show_report_warnings(parent_widget, cli_output: str) -> None:
+    """Pop up any roster warnings the 'report' command printed.
+
+    The GUI runs the report as a separate CLI process, so the only way the
+    warnings reach us is the text it prints.  The CLI prints each one on its
+    own line starting with ROSTER_WARNING_PREFIX (see report_tools.py and the
+    'report' command in cli.py).  Pass the whole output collected during the
+    run, not single chunks: a line can arrive split across two chunks.
+
+    Shows nothing when there are no warnings.
+    """
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QMessageBox
+    from ..tools.report_tools import ROSTER_WARNING_PREFIX
+
+    warnings = [
+        line.split(ROSTER_WARNING_PREFIX, 1)[1].strip()
+        for line in cli_output.splitlines()
+        if ROSTER_WARNING_PREFIX in line
+    ]
+    if warnings:
+        # Plain text box: the message can contain roster text we did not write.
+        box = QMessageBox(parent_widget)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Check Your Roster")
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText("\n\n".join(warnings))
+        box.exec()

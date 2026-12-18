@@ -382,7 +382,7 @@ def report(
     """
     try:
         from .tools import report_tools
-        report_tools.generate_report(
+        report_warnings = report_tools.generate_report(
             input_csv=input_csv,
             out_xlsx=out_xlsx,
             roster_csv=roster_csv,
@@ -393,6 +393,11 @@ def report(
             simple=simple,
         )
         rprint(f"[green]Report generated:[/green] {out_xlsx}")
+        # typer.secho, not rich: rich wraps long lines when the output is
+        # piped (as it is under the GUI), and the GUI needs each warning on
+        # one line that starts with ROSTER_WARNING_PREFIX.
+        for warning in report_warnings or []:
+            typer.secho(f"{report_tools.ROSTER_WARNING_PREFIX} {warning}", fg="yellow")
     except Exception as e:
         rprint(f"[red]Report generation failed:[/red] {e}")
         raise typer.Exit(code=2)

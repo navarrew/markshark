@@ -147,6 +147,7 @@ gui/
 | `TEAL`, `TEAL_HOVER`, `BLUE`, `BLUE_HOVER`, `GRAY_DISABLED` | Brand colour hex strings. Reference these instead of hard-coding hex values. |
 | `template_display_label(template, tm)` | Returns display name with `★` prefix for favorites. Use when populating template combo boxes instead of raw `t.display_name`. |
 | `create_new_project(parent_widget)` | Prompts for assessment name, creates directory structure (`input_files/`, `score_data/`, `logs/`), registers in `ProjectRegistry`. Returns `Path` or `None`. Use instead of duplicating the new-assessment flow. |
+| `show_report_warnings(parent_widget, cli_output)` | Pops up roster warnings the `report` CLI printed (lines starting with `ROSTER_WARNING_PREFIX`). Call after a report run with all its collected output. |
 
 ### Rules
 
